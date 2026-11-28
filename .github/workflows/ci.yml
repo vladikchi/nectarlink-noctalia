@@ -1,0 +1,496 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CARGO_TERM_COLOR: always
+  QT_VERSION: "6.12.0"
+  # The crates that build without Qt or the Android NDK.
+  CORE_CRATES: -p nectarlink-protocol -p nectarlink-core -p nectarlink-actions -p nectarlink-mcp -p nectarlink-ffi -p nectarlink-cli -p nectarlink-adb -p xtask
+
+jobs:
+  # Whether anything but docs changed (docs-only.sh). A push or pull request
+  # that changes only docs skips the builds below; skipped jobs count as
+  # passed. Anything it can't tell, such as a new branch, a force push or a
+  # manual run, builds everything.
+  changes:
+    name: What changed
+    runs-on: ubuntu-latest
+    outputs:
+      code: ${{ steps.diff.outputs.code }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - id: diff
+        env:
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          case "$EVENT" in
+            push) from="$BEFORE" ;;
+            pull_request) from="$BASE" ;;
+            *) from="" ;;
+          esac
+          code=true
+          if [ -n "$from" ] && git cat-file -e "$from^{commit}" 2>/dev/null &&
+            git diff --name-only --no-renames "$from" HEAD | bash .github/scripts/docs-only.sh; then
+            code=false
+            echo "::notice::Only docs changed: skipping the builds"
+          fi
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+
+  core:
+    name: Core (${{ matrix.os }})
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm, windows-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install the pinned Rust toolchain
+        run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          # Only main saves: PR caches filled the 10 GB limit and pushed out main's.
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: Format
+        if: matrix.os == 'ubuntu-latest'
+        run: cargo fmt --all --check
+      - name: Log lines keep personal details out
+        if: matrix.os == 'ubuntu-latest'
+        run: |
+          python3 -m unittest discover -s .github/scripts -p 'test_*.py'
+          python3 .github/scripts/check_log_privacy.py
+      - name: Clippy
+        shell: bash
+        run: cargo clippy --locked $CORE_CRATES --all-targets -- -D warnings
+      - name: Tests
+        shell: bash
+        run: cargo test --locked $CORE_CRATES
+      - name: Generated files are up to date
+        if: matrix.os == 'ubuntu-latest'
+        run: |
+          cargo xtask tokens --check
+          cargo xtask strings --check
+
+  # A skipped job counts as passed, but a skipped matrix job reports once, as
+  # "Core (${{ matrix.os }})", so the "Core (<os>)" checks main requires never
+  # appear and a docs-only pull request can't merge. On a docs-only change
+  # this reports them, with nothing to build.
+  core-docs-only:
+    name: Core (${{ matrix.os }})
+    needs: changes
+    if: needs.changes.outputs.code != 'true'
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm, windows-latest, macos-latest]
+    steps:
+      - run: echo "Only docs changed; nothing to build or test."
+
+  # The Windows app's lints and tests, and its release build and installer,
+  # run side by side: each takes about as long as the other.
+  desktop-checks:
+    name: Windows app (x64) checks
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install the pinned Rust toolchain
+        run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          # Only main saves: PR caches filled the 10 GB limit and pushed out main's.
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: Install Qt
+        uses: jurplel/install-qt-action@b344308e4483fc892e0d27b3cd1b173ebdd95f06 # v4.5.0
+        with:
+          version: ${{ env.QT_VERSION }}
+          host: windows
+          target: desktop
+          arch: win64_msvc2022_64
+          cache: true
+          # Qt 6.12's repository layout needs a current aqtinstall, pinned to a commit so nothing upstream reaches a build unreviewed.
+          aqtsource: git+https://github.com/miurahr/aqtinstall.git@5a49f2b391ae8ee1d3c0dd87f8b33c1d49a4deb7
+      - name: Clippy
+        run: cargo clippy --locked -p nectarlink-desktop -p nectarlink-vcam -p nectarlink-credprov -p nectarlink-shellmenu -p s1-qt-rust --all-targets -- -D warnings
+      - name: Tests
+        run: cargo test --locked -p nectarlink-desktop -p nectarlink-vcam -p nectarlink-credprov -p nectarlink-shellmenu
+      - name: QML tests
+        shell: pwsh
+        run: ./scripts/qml-tests.ps1
+
+  desktop:
+    name: Windows app (x64)
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install the pinned Rust toolchain
+        run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          # Only main saves: PR caches filled the 10 GB limit and pushed out main's.
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: Install Qt
+        uses: jurplel/install-qt-action@b344308e4483fc892e0d27b3cd1b173ebdd95f06 # v4.5.0
+        with:
+          version: ${{ env.QT_VERSION }}
+          host: windows
+          target: desktop
+          arch: win64_msvc2022_64
+          cache: true
+          # Qt 6.12's repository layout needs a current aqtinstall, pinned to a commit so nothing upstream reaches a build unreviewed.
+          aqtsource: git+https://github.com/miurahr/aqtinstall.git@5a49f2b391ae8ee1d3c0dd87f8b33c1d49a4deb7
+      - name: Release build
+        run: cargo build --locked --release -p nectarlink-desktop -p nectarlink-mcp -p nectarlink-vcam -p nectarlink-credprov -p nectarlink-shellmenu
+      - name: Install NSIS
+        shell: pwsh
+        run: ./scripts/install-nsis.ps1
+      - name: Installer
+        shell: pwsh
+        run: ./scripts/package.ps1 -SkipBuild
+      - name: Open the main window, with no QML warnings
+        shell: pwsh
+        run: ./scripts/ui-check.ps1
+      - name: Install, run and uninstall it
+        shell: pwsh
+        run: ./scripts/smoke-installer.ps1
+      - uses: actions/upload-artifact@v7
+        with:
+          name: nectarlink-windows-x64
+          path: target/package/*-setup.exe
+          retention-days: 14
+
+  desktop-arm64:
+    name: Windows app (ARM64 cross build)
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install the pinned Rust toolchain and the ARM64 target
+        run: |
+          rustup show active-toolchain || rustup toolchain install
+          rustup target add aarch64-pc-windows-msvc
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          # Only main saves: PR caches filled the 10 GB limit and pushed out main's.
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: Install Qt (ARM64, with the x64 host tools)
+        uses: jurplel/install-qt-action@b344308e4483fc892e0d27b3cd1b173ebdd95f06 # v4.5.0
+        with:
+          version: ${{ env.QT_VERSION }}
+          host: windows
+          target: desktop
+          arch: win64_msvc2022_arm64_cross_compiled
+          cache: true
+          aqtsource: git+https://github.com/miurahr/aqtinstall.git@5a49f2b391ae8ee1d3c0dd87f8b33c1d49a4deb7
+      - name: Install NSIS
+        shell: pwsh
+        run: ./scripts/install-nsis.ps1
+      - name: Build and Package
+        shell: pwsh
+        run: ./scripts/package.ps1 -Arch arm64
+      - uses: actions/upload-artifact@v7
+        with:
+          name: nectarlink-windows-arm64
+          path: target/package/*-setup.exe
+          retention-days: 14
+
+  desktop-macos:
+    name: macOS app
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install the pinned Rust toolchain
+        run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          # Only main saves: PR caches filled the 10 GB limit and pushed out main's.
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: Install Qt
+        uses: jurplel/install-qt-action@b344308e4483fc892e0d27b3cd1b173ebdd95f06 # v4.5.0
+        with:
+          version: ${{ env.QT_VERSION }}
+          host: mac
+          target: desktop
+          arch: clang_64
+          cache: true
+          aqtsource: git+https://github.com/miurahr/aqtinstall.git@5a49f2b391ae8ee1d3c0dd87f8b33c1d49a4deb7
+      - name: Clippy
+        run: cargo clippy --locked -p nectarlink-desktop --all-targets -- -D warnings
+      - name: Tests
+        run: cargo test --locked -p nectarlink-desktop
+
+  desktop-macos-release:
+    name: macOS app (release build)
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install the pinned Rust toolchain
+        run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          # Only main saves: PR caches filled the 10 GB limit and pushed out main's.
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: Install Qt
+        uses: jurplel/install-qt-action@b344308e4483fc892e0d27b3cd1b173ebdd95f06 # v4.5.0
+        with:
+          version: ${{ env.QT_VERSION }}
+          host: mac
+          target: desktop
+          arch: clang_64
+          cache: true
+          aqtsource: git+https://github.com/miurahr/aqtinstall.git@5a49f2b391ae8ee1d3c0dd87f8b33c1d49a4deb7
+      - name: Release build
+        run: cargo build --locked --release -p nectarlink-desktop -p nectarlink-mcp
+      # The same packaging Nightlies and releases use, so a broken DMG shows
+      # up here first.
+      - name: Package the DMG
+        run: BIN_PATH="$PWD/target/release/nectarlink-desktop" bash desktop/packaging/macos/build-dmg.sh
+      - name: Check the DMG starts and carries its translations
+        run: |
+          MNT=$(mktemp -d)
+          hdiutil attach dist/*.dmg -mountpoint "$MNT" -nobrowse -quiet
+          "$MNT/NectarLink.app/Contents/MacOS/nectarlink-desktop" --version
+          ls "$MNT/NectarLink.app/Contents/Resources/"nectarlink_*.qm
+          codesign --verify --deep --strict "$MNT/NectarLink.app"
+          hdiutil detach "$MNT" -quiet
+          rmdir "$MNT"
+
+  desktop-linux:
+    name: Linux app (${{ matrix.arch }})
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: x64, os: ubuntu-latest, qt-host: linux, qt-arch: linux_gcc_64 }
+          - { arch: arm64, os: ubuntu-24.04-arm, qt-host: linux_arm64, qt-arch: linux_gcc_arm64 }
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install the pinned Rust toolchain
+        run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          # Only main saves: PR caches filled the 10 GB limit and pushed out main's.
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: Where the system packages are cached
+        id: apt
+        run: |
+          echo "prefix=apt-$ImageOS-$RUNNER_ARCH-" >> "$GITHUB_OUTPUT"
+          echo "key=apt-$ImageOS-$RUNNER_ARCH-$ImageVersion-v1" >> "$GITHUB_OUTPUT"
+      # Their mirror is sometimes slow (5 minutes for 74 MB), so the packages
+      # come from this cache, refreshed with each new runner image.
+      - uses: actions/cache@v6
+        with:
+          path: ~/apt-archives
+          key: ${{ steps.apt.outputs.key }}
+          restore-keys: ${{ steps.apt.outputs.prefix }}
+      - name: Install system dependencies
+        run: |
+          mkdir -p ~/apt-archives/partial
+          # The runner image's Microsoft repository sometimes answers 403; nothing here needs it.
+          sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list
+          sudo apt-get -o Acquire::Retries=3 update
+          sudo apt-get install -y --no-install-recommends -o Dir::Cache::Archives="$HOME/apt-archives" \
+            pkg-config libgl1-mesa-dev libxkbcommon-dev libvulkan-dev libx11-dev \
+            ffmpeg libavcodec-dev libavutil-dev libopenh264-dev qt6-l10n-tools libpam0g-dev \
+            libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev
+          pkg-config --exists gstreamer-app-1.0 gstreamer-video-1.0
+          # Drop what the mirror no longer has, so the cache doesn't grow.
+          sudo apt-get autoclean -o Dir::Cache::Archives="$HOME/apt-archives"
+          sudo chown -R "$USER" ~/apt-archives
+      - name: Install Qt
+        uses: jurplel/install-qt-action@b344308e4483fc892e0d27b3cd1b173ebdd95f06 # v4.5.0
+        with:
+          version: ${{ env.QT_VERSION }}
+          host: ${{ matrix.qt-host }}
+          target: desktop
+          arch: ${{ matrix.qt-arch }}
+          cache: true
+          aqtsource: git+https://github.com/miurahr/aqtinstall.git@5a49f2b391ae8ee1d3c0dd87f8b33c1d49a4deb7
+      - name: Clippy
+        run: cargo clippy --locked -p nectarlink-desktop -p nectarlink-vcam -p nectarlink-credprov -p nectarlink-shellmenu -p s1-qt-rust -p nectarlink-pam-unlock --all-targets -- -D warnings
+      - name: Tests
+        run: cargo test --locked -p nectarlink-desktop -p nectarlink-vcam -p nectarlink-credprov -p nectarlink-shellmenu -p nectarlink-pam-unlock
+      - name: PAM authentication smoke test
+        run: |
+          cargo build --locked -p nectarlink-pam-unlock
+          smoke_dir=$(mktemp -d)
+          trap 'rm -r -- "$smoke_dir"' EXIT
+          chmod 0755 "$smoke_dir"
+          cp desktop/pam-unlock/tests/pam_session.py target/debug/libpam_nectarlink_phone_unlock.so "$smoke_dir/"
+          sudo python3 "$smoke_dir/pam_session.py" "$smoke_dir/libpam_nectarlink_phone_unlock.so"
+      - name: Video adapter fallback
+        run: bash desktop/app/tests/linux_video_dispatch_test.sh
+      - name: Check without the optional Linux video backends
+        env:
+          LIBAVCODEC_NO_PKG_CONFIG: "1"
+        run: env 'GSTREAMER_APP_1.0_NO_PKG_CONFIG=1' cargo check --locked -p nectarlink-desktop --tests
+
+  desktop-linux-release:
+    name: Linux app (x64, release build)
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install the pinned Rust toolchain
+        run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          # Only main saves: PR caches filled the 10 GB limit and pushed out main's.
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: Where the system packages are cached
+        id: apt
+        run: |
+          echo "prefix=apt-$ImageOS-" >> "$GITHUB_OUTPUT"
+          echo "key=apt-$ImageOS-$ImageVersion-v1" >> "$GITHUB_OUTPUT"
+      # Their mirror is sometimes slow (5 minutes for 74 MB), so the packages
+      # come from this cache, refreshed with each new runner image.
+      - uses: actions/cache@v6
+        with:
+          path: ~/apt-archives
+          key: ${{ steps.apt.outputs.key }}
+          restore-keys: ${{ steps.apt.outputs.prefix }}
+      - name: Install system dependencies
+        run: |
+          mkdir -p ~/apt-archives/partial
+          # The runner image's Microsoft repository sometimes answers 403; nothing here needs it.
+          sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list
+          sudo apt-get -o Acquire::Retries=3 update
+          sudo apt-get install -y --no-install-recommends -o Dir::Cache::Archives="$HOME/apt-archives" \
+            pkg-config libgl1-mesa-dev libxkbcommon-dev libvulkan-dev libx11-dev \
+            ffmpeg libavcodec-dev libavutil-dev libopenh264-dev qt6-l10n-tools \
+            libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev
+          pkg-config --exists gstreamer-app-1.0 gstreamer-video-1.0
+          # Drop what the mirror no longer has, so the cache doesn't grow.
+          sudo apt-get autoclean -o Dir::Cache::Archives="$HOME/apt-archives"
+          sudo chown -R "$USER" ~/apt-archives
+      - name: Install Qt
+        uses: jurplel/install-qt-action@b344308e4483fc892e0d27b3cd1b173ebdd95f06 # v4.5.0
+        with:
+          version: ${{ env.QT_VERSION }}
+          host: linux
+          target: desktop
+          arch: linux_gcc_64
+          cache: true
+          aqtsource: git+https://github.com/miurahr/aqtinstall.git@5a49f2b391ae8ee1d3c0dd87f8b33c1d49a4deb7
+      - name: Release build
+        run: cargo build --locked --release -p nectarlink-desktop -p nectarlink-mcp -p nectarlink-vcam -p nectarlink-credprov -p nectarlink-shellmenu
+
+  linux-install:
+    name: Linux packages and install.sh
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install the packaging tools
+        run: |
+          # The runner image's Microsoft repository sometimes answers 403; nothing here needs it.
+          sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list
+          sudo apt-get -o Acquire::Retries=3 update
+          sudo apt-get install -y --no-install-recommends rpm shellcheck qt6-l10n-tools python3
+      - name: Check the scripts
+        run: |
+          shellcheck -s sh desktop/packaging/linux/install.sh
+          shellcheck desktop/packaging/linux/build-rpm.sh desktop/packaging/linux/build-translations.sh desktop/packaging/linux/test-install.sh
+      - name: Install and remove each package with install.sh
+        run: desktop/packaging/linux/test-install.sh
+
+  android:
+    name: Android app
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install the pinned Rust toolchain and the Android targets
+        run: |
+          rustup show active-toolchain || rustup toolchain install
+          rustup target add aarch64-linux-android x86_64-linux-android
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          # Only main saves: PR caches filled the 10 GB limit and pushed out main's.
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: Install cargo-ndk
+        run: cargo install --locked cargo-ndk --version 4.1.2
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+        with:
+          # Command-line tools 23.0: older versions don't list platform 37.0.
+          cmdline-tools-version: "16111833"
+          packages: "platforms;android-37.0 ndk;30.0.16248370"
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+      - name: Unit tests and debug build
+        working-directory: android
+        run: ./gradlew --no-daemon testDebugUnitTest lintDebug assembleDebug
+      - uses: actions/upload-artifact@v7
+        with:
+          name: nectarlink-android-debug
+          path: android/app/build/outputs/apk/debug/*.apk
+          retention-days: 14
+
+  report-worker:
+    name: Report service
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: tools/report-worker
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: tools/report-worker/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - name: Types
+        run: npx tsc --noEmit
+      - name: Tests (in the Workers runtime)
+        run: npx vitest run
+
+  policy:
+    name: Licenses and dependencies
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: License headers
+        shell: pwsh
+        run: ./scripts/check-headers.ps1
+      - name: Dependency policy (licenses, advisories, sources)
+        uses: EmbarkStudios/cargo-deny-action@3c6349835b2b7b196a839186cb8b78e02f7b5f25 # v2.1.1
