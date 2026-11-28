@@ -9618,6 +9618,17 @@ What it needs
 <context>
     <name>SettingsPage</name>
     <message>
+        <location filename="../qml/pages/SettingsPage.qml" line="1112"/>
+        <location filename="../qml/pages/SettingsPage.qml" line="1115"/>
+        <source>Use Noctalia colors</source>
+        <translation>Использовать цвета Noctalia</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/SettingsPage.qml" line="1113"/>
+        <source>Follow Noctalia&apos;s palette and light or dark mode.</source>
+        <translation>Палитра и светлый или тёмный режим следуют настройкам Noctalia.</translation>
+    </message>
+    <message>
         <location filename="../qml/pages/SettingsPage.qml" line="96"/>
         <source>Appearance</source>
         <translation>Оформление</translation>
