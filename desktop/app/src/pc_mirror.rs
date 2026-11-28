@@ -212,9 +212,19 @@ mod imp {
 
     /// Stops PC-to-phone mirroring if `peer` matches the active viewer.
     pub fn stop_for(peer: &DeviceId) {
+        stop_matching(peer, false);
+    }
+
+    /// Stops only a watching session for this peer, checked under the same lock
+    /// as removal so a replacement ordinary screen-sharing session is not stopped.
+    pub fn stop_watching_for(peer: &DeviceId) {
+        stop_matching(peer, true);
+    }
+
+    fn stop_matching(peer: &DeviceId, watching_only: bool) {
         let stopped = {
             let mut guard = ACTIVE.lock().unwrap_or_else(|e| e.into_inner());
-            if guard.as_ref().is_some_and(|s| &s.peer == peer)
+            if guard.as_ref().is_some_and(|s| &s.peer == peer && (!watching_only || s.watching))
                 && let Some(s) = guard.take()
             {
                 s.stop.store(true, Ordering::SeqCst);
@@ -3530,6 +3540,53 @@ mod imp {
             assert!(!wayland_frame_is_nearly_black(&frame));
         }
 
+        #[cfg(target_os = "linux")]
+        #[test]
+        fn portal_subscriptions_are_dropped_inside_the_capture_runtime() {
+            use std::io::{BufRead, BufReader};
+            use std::process::{Child, Command, Stdio};
+
+            // Keep the regression test off the user's session bus.
+            struct Bus(Child);
+            impl Drop for Bus {
+                fn drop(&mut self) {
+                    let _ = self.0.kill();
+                    let _ = self.0.wait();
+                }
+            }
+            let mut bus = Bus(Command::new("dbus-daemon")
+                .args(["--session", "--nofork", "--print-address=1"])
+                .stdout(Stdio::piped())
+                .spawn()
+                .expect("dbus-daemon for the isolated portal regression test"));
+            let mut address = String::new();
+            BufReader::new(bus.0.stdout.take().unwrap()).read_line(&mut address).unwrap();
+            let runtime =
+                tokio::runtime::Builder::new_multi_thread().worker_threads(1).enable_all().build().unwrap();
+            let stream = runtime.block_on(async {
+                let conn = zbus::connection::Builder::address(address.trim()).unwrap().build().await.unwrap();
+                let rule = zbus::MatchRule::builder()
+                    .msg_type(zbus::message::Type::Signal)
+                    .interface("org.freedesktop.portal.Session")
+                    .unwrap()
+                    .member("Closed")
+                    .unwrap()
+                    .build();
+                zbus::MessageStream::for_match_rule(rule, &conn, None).await.unwrap()
+            });
+            std::thread::scope(|scope| {
+                let runtime = &runtime;
+                scope
+                    .spawn(move || {
+                        assert!(tokio::runtime::Handle::try_current().is_err());
+                        let _runtime_context = runtime.enter();
+                        drop(stream);
+                    })
+                    .join()
+                    .expect("portal cleanup must not panic in the capture thread");
+            });
+        }
+
         #[test]
         fn computes_target_dimensions_and_nv12() {
             let (w, h) = target_dimensions(1920, 1080, 1280);
@@ -3848,6 +3905,7 @@ mod imp {
     pub fn start(_peer: DeviceId, _options: MirrorStart) {}
 
     pub fn stop_for(_peer: &DeviceId) {}
+    pub fn stop_watching_for(_peer: &DeviceId) {}
 
     pub fn stop_all() {}
 
