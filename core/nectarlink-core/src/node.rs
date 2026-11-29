@@ -3950,7 +3950,7 @@ impl Node {
         &self,
         peer: impl std::borrow::Borrow<DeviceId>,
     ) -> Result<Vec<crate::ChatThreadRecord>> {
-        Ok(self.shared.store.chat_threads(peer.borrow())?)
+        self.shared.store.chat_threads(peer.borrow())
     }
 
     /// Looks up a single `MessagingStyle` chat thread by ID (`chat:<app>:<title>`).
@@ -3968,7 +3968,7 @@ impl Node {
         peer: impl std::borrow::Borrow<DeviceId>,
         thread_id: &str,
     ) -> Result<Option<crate::ChatThreadRecord>> {
-        Ok(self.shared.store.chat_thread(peer.borrow(), thread_id)?)
+        self.shared.store.chat_thread(peer.borrow(), thread_id)
     }
 
     /// Lists up to `limit` messages in a locally stored `MessagingStyle` chat
@@ -3989,7 +3989,7 @@ impl Node {
         thread_id: &str,
         limit: u32,
     ) -> Result<Vec<crate::ChatMessageRecord>> {
-        Ok(self.shared.store.chat_messages(peer.borrow(), thread_id, limit as usize)?)
+        self.shared.store.chat_messages(peer.borrow(), thread_id, limit as usize)
     }
 
     /// Marks a locally stored `MessagingStyle` chat thread as read (`unread = 0`).
