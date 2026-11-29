@@ -52,25 +52,6 @@ fn match_device<'a>(query: &str, devices: impl Iterator<Item = (DeviceId, &'a st
     matches.next().is_none().then_some(id)
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn explicit_device_never_falls_back() {
-        let first = DeviceId([1; 32]);
-        let second = DeviceId([2; 32]);
-        let resolve =
-            |query: &str| match_device(query, [(first, "Work Phone"), (second, "Home Phone")].into_iter());
-        assert_eq!(resolve(&second.to_string()), Some(second));
-        assert_eq!(resolve("home"), Some(second));
-        assert_eq!(resolve("phone"), None);
-        assert_eq!(resolve("unknown"), None);
-        assert_eq!(resolve(&DeviceId([3; 32]).to_string()), None);
-        assert_eq!(resolve(""), None);
-    }
-}
-
 // DeviceId's protocol serde uses 32 binary bytes. The HTTP interface uses the
 // displayed z-base-32 string returned by /v1/devices and /v1/sessions instead.
 // Do NOT change core DeviceId serde: that would break CBOR and stored identities.
@@ -110,4 +91,23 @@ pub(super) fn sms_access(device: DeviceId) -> Option<bool> {
 }
 pub(super) fn visible(app: &str) -> bool {
     with_state(|s| super::privacy::visible(s, app)).unwrap_or(false)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn explicit_device_never_falls_back() {
+        let first = DeviceId([1; 32]);
+        let second = DeviceId([2; 32]);
+        let resolve =
+            |query: &str| match_device(query, [(first, "Work Phone"), (second, "Home Phone")].into_iter());
+        assert_eq!(resolve(&second.to_string()), Some(second));
+        assert_eq!(resolve("home"), Some(second));
+        assert_eq!(resolve("phone"), None);
+        assert_eq!(resolve("unknown"), None);
+        assert_eq!(resolve(&DeviceId([3; 32]).to_string()), None);
+        assert_eq!(resolve(""), None);
+    }
 }

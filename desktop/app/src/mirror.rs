@@ -1980,6 +1980,7 @@ fn checked_text_chunks(text: &str) -> Vec<String> {
 
 /// A dropped caller/HTTP timeout does not retract input already queued. Never
 /// automatically retry: some or all of the text may already have been sent.
+#[cfg(not(test))]
 pub async fn keyboard_text_checked(device: DeviceId, text: &str) -> Result<(), String> {
     send_checked_text(device, text, keyboard_device, input_queue()).await
 }

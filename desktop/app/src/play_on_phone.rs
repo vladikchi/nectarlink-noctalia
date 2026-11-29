@@ -7,10 +7,13 @@
 #[cfg(any(windows, target_os = "linux"))]
 mod request;
 
+#[cfg(any(not(test), windows, target_os = "linux"))]
 #[derive(Debug)]
 pub enum StartError {
+    #[cfg(not(test))]
     NoDevice,
-    Spawn(std::io::Error),
+    #[cfg(any(windows, target_os = "linux"))]
+    Spawn,
 }
 
 #[cfg(any(windows, target_os = "linux"))]
@@ -127,6 +130,7 @@ mod imp {
 
     /// Device-scoped state for external controllers; never claim another
     /// phone's watch session belongs to the selected phone.
+    #[cfg(not(test))]
     pub fn state_for(device: DeviceId) -> &'static str {
         if crate::pc_mirror::is_watching() && crate::pc_mirror::active_peer() == Some(device) {
             return "watching";
@@ -134,6 +138,7 @@ mod imp {
         request::state().snapshot().filter(|(id, _)| *id == device).map_or("off", |(_, phase)| phase)
     }
 
+    #[cfg(not(test))]
     pub fn target() -> Option<DeviceId> {
         if crate::pc_mirror::is_watching() {
             return crate::pc_mirror::active_peer();
@@ -191,6 +196,7 @@ mod imp {
         let _ = play_to(phone, name, player);
     }
 
+    #[cfg(not(test))]
     pub fn stop_for(device: DeviceId) -> Result<(), &'static str> {
         if crate::pc_mirror::is_watching() && crate::pc_mirror::active_peer().is_some_and(|id| id != device) {
             return Err("another_device");
@@ -203,6 +209,7 @@ mod imp {
         Ok(())
     }
 
+    #[cfg(not(test))]
     pub fn play_for(phone: DeviceId, player: String) -> Result<(), StartError> {
         let name = core_host::host().hub.read(|s| {
             s.devices
@@ -230,7 +237,7 @@ mod imp {
             Ok(_) => Ok(()),
             Err(e) => {
                 tracing::warn!(error = %e, "can't start Play on phone");
-                Err(StartError::Spawn(e))
+                Err(StartError::Spawn)
             }
         }
     }
@@ -509,6 +516,7 @@ mod imp {
     pub fn target() -> Option<DeviceId> {
         None
     }
+    #[cfg(not(test))]
     pub fn play_for(_device: DeviceId, _player: String) -> Result<(), super::StartError> {
         Err(super::StartError::NoDevice)
     }

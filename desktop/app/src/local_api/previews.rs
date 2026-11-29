@@ -31,20 +31,18 @@ pub(super) fn thumbnails(
         // This dedicated cache contains only our generated preview files.
         // Retain four pages so an older in-flight read cannot delete the
         // current page's images. Clean stale previews on the first read.
-        if generation == 0 {
-            if let Ok(entries) = std::fs::read_dir(&dir) {
-                for entry in entries.flatten() {
-                    let name = entry.file_name();
-                    if name
-                        .to_str()
-                        .and_then(|n| n.strip_prefix("preview-"))
-                        .and_then(|n| n.strip_suffix(".jpg").or_else(|| n.strip_suffix(".png")))
-                        .is_some_and(|n| {
-                            !n.is_empty() && n.bytes().all(|b| b.is_ascii_hexdigit() || b == b'-')
-                        })
-                    {
-                        let _ = std::fs::remove_file(entry.path());
-                    }
+        if generation == 0
+            && let Ok(entries) = std::fs::read_dir(&dir)
+        {
+            for entry in entries.flatten() {
+                let name = entry.file_name();
+                if name
+                    .to_str()
+                    .and_then(|n| n.strip_prefix("preview-"))
+                    .and_then(|n| n.strip_suffix(".jpg").or_else(|| n.strip_suffix(".png")))
+                    .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_hexdigit() || b == b'-'))
+                {
+                    let _ = std::fs::remove_file(entry.path());
                 }
             }
         }

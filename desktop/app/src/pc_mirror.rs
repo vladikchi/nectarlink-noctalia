@@ -322,6 +322,7 @@ mod imp {
 
     /// Stops only a watching session for this peer, checked under the same lock
     /// as removal so a replacement ordinary screen-sharing session is not stopped.
+    #[cfg(not(test))]
     pub fn stop_watching_for(peer: &DeviceId) {
         stop_matching(peer, true);
     }
@@ -4234,7 +4235,6 @@ mod imp {
     }
 
     pub fn stop_for(_peer: &DeviceId) {}
-    pub fn stop_watching_for(_peer: &DeviceId) {}
 
     pub fn stop_all() {}
 

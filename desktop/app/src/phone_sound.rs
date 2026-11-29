@@ -200,6 +200,7 @@ pub fn state(device: &DeviceId) -> &'static str {
 }
 
 /// Device of the pending (asking) or playing sound session, not only audible playback.
+#[cfg(not(test))]
 pub fn target() -> Option<DeviceId> {
     active().map(|session| session.device)
 }

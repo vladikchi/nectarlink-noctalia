@@ -103,5 +103,5 @@ pub(super) async fn read(p: Query, node: Node, _limit: usize) -> Result<Value, E
 pub(super) async fn fetch(p: Action, node: Node) -> Result<Value, Error> {
     let device = p.device;
     let transfer = node.fetch_photo(device, p.id).await?;
-    return Ok(json!({"ok":true,"accepted":true,"transfer":transfer}));
+    Ok(json!({"ok":true,"accepted":true,"transfer":transfer}))
 }

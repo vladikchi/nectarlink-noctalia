@@ -46,8 +46,8 @@ mod transfers;
 // Preserve the pre-refactor Rust facade, including helpers used by integrations/tests.
 #[allow(unused_imports)]
 pub use auth::{
-    ApiTokenFile, constant_time_eq, ensure_token_file, generate_token, read_token_file, remove_token_file,
-    token_file_path, token_file_path_in, write_token_file,
+    ApiTokenFile, constant_time_eq, generate_token, read_token_file, remove_token_file, token_file_path,
+    token_file_path_in, write_token_file,
 };
 pub(crate) use clipboard::{read_pc_clipboard, write_pc_clipboard};
 use context::{try_node, with_state};

@@ -20,10 +20,10 @@ pub(super) fn read() -> Result<Value, Error> {
                     .map(|t| json!({"id":t.id,"title":t.label,"subtitle":page.name,"kind":t.action.kind()}))
             })
             .collect();
-        return Ok(deck_view(items));
+        Ok(deck_view(items))
     }
     #[cfg(test)]
-    return Ok(deck_view(vec![]));
+    Ok(deck_view(vec![]))
 }
 pub(super) async fn act(p: Action) -> Result<Value, Error> {
     #[cfg(not(test))]

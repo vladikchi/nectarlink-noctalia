@@ -153,15 +153,16 @@ pub(super) async fn set(body: &[u8]) -> Reply {
                             Err(crate::play_on_phone::StartError::NoDevice) => {
                                 return error(409, "Conflict", "no_device");
                             }
-                            Err(crate::play_on_phone::StartError::Spawn(_)) => {
+                            #[cfg(any(windows, target_os = "linux"))]
+                            Err(crate::play_on_phone::StartError::Spawn) => {
                                 return error(502, "Bad Gateway", "session_failed");
                             }
                         }
                     }
-                } else if play_on_phone::state_for(p.device) != "off" {
-                    if let Err(reason) = play_on_phone::stop_for(p.device) {
-                        return error(409, "Conflict", reason);
-                    }
+                } else if play_on_phone::state_for(p.device) != "off"
+                    && let Err(reason) = play_on_phone::stop_for(p.device)
+                {
+                    return error(409, "Conflict", reason);
                 }
             }
             "phone_audio" => {
@@ -250,7 +251,7 @@ pub(super) async fn type_text(body: &[u8]) -> Reply {
                 json!({"ok":false,"error":"input_failed","may_have_been_sent":true}),
             );
         }
-        return (200, "OK", json!({"ok":true,"sent":true,"confirmation":"transport_only"}));
+        (200, "OK", json!({"ok":true,"sent":true,"confirmation":"transport_only"}))
     }
     #[cfg(test)]
     error(409, "Conflict", "unavailable")

@@ -62,10 +62,10 @@ impl State {
         }
     }
     pub(super) fn cancel(&mut self, device: Option<DeviceId>) -> bool {
-        if let Some(device) = device {
-            if self.snapshot().is_some_and(|(pending, _)| pending != device) {
-                return false;
-            }
+        if let Some(device) = device
+            && self.snapshot().is_some_and(|(pending, _)| pending != device)
+        {
+            return false;
         }
         self.generation += 1;
         self.pending = None;
