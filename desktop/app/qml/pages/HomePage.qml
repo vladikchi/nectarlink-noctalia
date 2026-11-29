@@ -1363,7 +1363,7 @@ Item {
                     subtitle: ""
                     iconPath: Icons.send
                     feature: home.feature("files.send")
-                    onClicked: filePicker.open()
+                    onClicked: filePicker.openWithTrace("home-button")
                     sideIcon: Icons.folder
                     sideLabel: qsTr("Send a folder")
                     onSideClicked: folderPicker.open()
@@ -1400,7 +1400,17 @@ Item {
                 id: filePicker
                 title: qsTr("Send to %1").arg(home.name)
                 fileMode: FileDialog.OpenFiles
-                onAccepted: TransferList.send(home.deviceId, selectedFiles.map(url => url.toString()))
+
+                function openWithTrace(source) {
+                    console.info("[file-picker] open source=" + source + " visible=" + visible)
+                    open()
+                }
+                onVisibleChanged: console.info("[file-picker] visible=" + visible)
+                onRejected: console.info("[file-picker] rejected visible=" + visible)
+                onAccepted: {
+                    console.info("[file-picker] accepted visible=" + visible)
+                    TransferList.send(home.deviceId, selectedFiles.map(url => url.toString()))
+                }
             }
             FileDialog {
                 id: handoffFilePicker
@@ -1412,7 +1422,7 @@ Item {
                 target: AppController
                 enabled: home.visible
                 function onFilePickerRequested() {
-                    filePicker.open()
+                    filePicker.openWithTrace("filePickerRequested")
                 }
                 function onHandoffFilePickerRequested() {
                     handoffFilePicker.open()
