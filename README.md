@@ -2,7 +2,7 @@
 
 <img src="assets/brand/icon.svg" alt="" width="96" height="96">
 
-# NectarLink
+# NectarLink for Noctalia
 
 **Your Android phone and your PC, working as one.**
 
@@ -10,13 +10,11 @@ Notifications, messages, calls, clipboard, files, photos, screen mirroring and
 phone apps in windows, between Android and Windows 10 (2004+), Windows 11 or Linux. Free and open source.
 Local-first, end-to-end encrypted, no account and no cloud.
 
-Hi, I'm Bee, and yes, a bee built an app called NectarLink. I build cool stuff
-in the open on [𝕏 @thtbee_](https://x.com/thtbee_), so come see what's next.
-Feedback, bugs or ideas? DM me directly, or come hang out in the
-[Hive on Discord](https://discord.gg/AA2Dp8PYqf).
+This is a Linux desktop fork of [NectarLink by Bee](https://github.com/thtbee/nectarlink).
+It adds the local API used by the [NectarLink plugin for Noctalia](https://github.com/vladikchi/nectarlink-plugins)
+and support for Noctalia colors in the Hive theme.
 
-[![Latest release](https://img.shields.io/github/v/release/thtbee/nectarlink?label=download)](https://github.com/thtbee/nectarlink/releases/latest)
-[![CI](https://github.com/thtbee/nectarlink/actions/workflows/ci.yml/badge.svg)](https://github.com/thtbee/nectarlink/actions/workflows/ci.yml)
+[Noctalia releases](https://github.com/vladikchi/nectarlink-noctalia/releases)
 [![Apps: GPL-3.0-or-later](https://img.shields.io/badge/apps-GPL--3.0--or--later-blue)](LICENSE)
 [![Core: MPL-2.0](https://img.shields.io/badge/core-MPL--2.0-blue)](LICENSE)
 [![Discord](https://img.shields.io/badge/Discord-the%20Hive-5865F2?logo=discord&logoColor=white)](https://discord.gg/AA2Dp8PYqf)
@@ -29,55 +27,29 @@ Feedback, bugs or ideas? DM me directly, or come hang out in the
   <img src="docs/screenshots/desktop-glass-home.png" alt="NectarLink for Windows: Home with the phone's notifications and music playing, Glass theme" width="880">
 </p>
 
-## Why NectarLink
+<a id="download"></a>
+<a id="on-linux"></a>
 
-NectarLink came out of my own frustration. I kept juggling Phone Link for
-notifications and messages, KDE Connect for the clipboard and LocalSend for
-files, and always wanted one app that did all of it. So I made one.
+## Installation on Linux
 
-It covers what those three did for me, with one app on each side, plus a lot
-of new features I wanted that I think you'll enjoy having too.
+For the Noctalia plugin, use [Nightly 12 for Noctalia](https://github.com/vladikchi/nectarlink-noctalia/releases/tag/v0.1.6-nightly.12%2Bnoctalia),
+the release linked by the plugin's installation guide. It provides `.deb`, `.rpm`,
+AppImage and tarball packages for Linux x86-64, plus an installer and SHA-256 checksums.
+The source on this branch can be newer than those packages.
 
-## Download
+On your phone, use the [official NectarLink Nightly 12 Android app](https://github.com/thtbee/nectarlink/releases/tag/v0.1.6-nightly.12).
+The Noctalia plugin does not require a custom APK. For Windows or general use without
+the plugin, see the [upstream downloads](https://github.com/thtbee/nectarlink/releases).
 
-| | Download | Needs |
-|---|---|---|
-| **Windows (x64)** | [Installer (.exe)](https://github.com/thtbee/nectarlink/releases/download/v0.1.5/Nectarlink-0.1.5-x64-setup.exe) | Windows 10 (2004+) or 11, 64-bit Intel or AMD (Phone as webcam needs Windows 11) |
-| **Windows (ARM64)** | [Installer (.exe)](https://github.com/thtbee/nectarlink/releases/download/v0.1.5/Nectarlink-0.1.5-arm64-setup.exe) | Windows 11 on ARM (Snapdragon) |
-| **Linux (x86_64)** | [One command](#on-linux), or a [.deb](https://github.com/thtbee/nectarlink/releases/download/v0.1.5/nectarlink_0.1.5_amd64.deb), [.rpm](https://github.com/thtbee/nectarlink/releases/download/v0.1.5/nectarlink-0.1.5-1.x86_64.rpm), [AppImage](https://github.com/thtbee/nectarlink/releases/download/v0.1.5/Nectarlink-0.1.5-x86_64.AppImage) or [.tar.gz](https://github.com/thtbee/nectarlink/releases/download/v0.1.5/Nectarlink-0.1.5-linux-x86_64.tar.gz) | Ubuntu 24.04 or newer, Debian 13, Fedora 40 or newer, 64-bit Intel or AMD |
-| **Android** | [App (.apk)](https://github.com/thtbee/nectarlink/releases/download/v0.1.5/Nectarlink-0.1.5-android.apk) | Android 8.0 or newer |
+### Connect the Noctalia plugin
 
-The apps update themselves from GitHub Releases and check every download
-against its SHA-256 sums.
-
-### On Linux
-
-One command installs NectarLink with everything it needs, and shows each
-step as it goes:
-
-```bash
-curl -fsSL https://github.com/thtbee/nectarlink/releases/latest/download/install.sh | sh
-```
-
-It picks the package for your system (.deb with apt, .rpm with dnf or zypper,
-the tarball elsewhere), checks it against the release's SHA-256 sums and
-installs it with its dependencies. Then it sets up the phone as a webcam, the
-phone as a keyboard and mouse, and the firewall for your local network only.
-To remove it all again, end the same command with `sh -s -- --uninstall`
-instead of `sh`. See [Installing on Linux](docs/guide/getting-started.md#on-linux)
-for the details.
-
-> [!NOTE]
-> SmartScreen may warn about the Windows installer the first time, because it
-> isn't code-signed yet: choose **More info**, then **Run anyway**. On Android,
-> allow your browser or file manager to install apps when asked.
-
-> [!IMPORTANT]
-> In India and many other countries, Google Play Protect blocks the APK with
-> no **Install anyway** button. Pause **Scan apps with Play Protect** while you
-> install it (Play Store › your profile › Play Protect › Settings), then turn it
-> back on, or install it from a PC with `adb install`. See
-> [Play Protect blocks the APK](docs/guide/troubleshooting.md#google-play-protect-blocks-the-apk-without-an-install-anyway-button).
+1. Start NectarLink Desktop and pair your phone. Run NectarLink and Noctalia as
+   the same user and use NectarLink's default profile.
+2. Under **Settings → Connection & About**, enable **Local automation API**.
+   If your desktop build offers a separate **Notifications and messages** switch,
+   enable it only if you want the plugin to read them.
+3. Follow the [plugin installation guide](https://github.com/vladikchi/nectarlink-plugins#installation)
+   to add the source and widget in Noctalia 5.2.0 or later.
 
 ## Get started
 
